@@ -47,5 +47,5 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           tags: |
-            ghcr.io/arbory-digital-inc/aem-webhook-relay:latest
-            ghcr.io/arbory-digital-inc/aem-webhook-relay:${{ github.sha }}
+            ghcr.io/arbory-digital-inc/arbory-streamx/aem-webhook-relay:latest
+            ghcr.io/arbory-digital-inc/arbory-streamx/aem-webhook-relay:${{ github.sha }}
