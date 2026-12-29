@@ -143,6 +143,9 @@ descriptors:
     containers:
       relay:
         image: registry.prod-ext.streamx.cloud/streamx-docker-hub-public-proxy/library/node:22-alpine
+        # Workaround for StreamX Console UI bug (getContainerKey throws
+        # "No container in descriptor" when no container declares `incoming`).
+        incoming: {}
         servicePorts:
           - 8085:8085
 
