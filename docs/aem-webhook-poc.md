@@ -27,7 +27,7 @@ Starting with Sidekick v7.35 (2026-10-27), Sidekick publishes through `api.aem.l
 
 ### 1. Create a read-only AEM Admin API key for GitHub Actions
 
-Needs `log:read` (the built-in `view` or `author` role; note `apiKeyConfig`'s schema enum lists `author` as the lowest non-basic role if `view` is rejected):
+Needs `log:read` (`roles: ["view"]` is pure read-only and verified live on `POST /config/apiKeys.json`):
 
 ```bash
 curl -X POST https://api.aem.live/arbory-digital-inc/sites/arbory-da/config/apiKeys.json \
@@ -35,24 +35,21 @@ curl -X POST https://api.aem.live/arbory-digital-inc/sites/arbory-da/config/apiK
   -H "x-auth-token: $(cat ~/today-helix-token.txt)" \
   --data '{
     "description": "StreamX webhook log reader (arbory-da GitHub Actions)",
-    "roles": ["author"]
+    "roles": ["view"]
   }'
 ```
 
 Save the returned `value` (shown once) as repository secret `AEM_ADMIN_API_KEY` in `arbory-digital-inc/arbory-da`.
 
-### 2. Deploy the webhook relay
+### 2. Deploy the webhook relay inside StreamX (proven live 2026-12-29)
 
-Deploy [scripts/webhook-relay/relay.mjs](../scripts/webhook-relay/relay.mjs) (or the containerized HTTP server [scripts/webhook-relay/server.mjs](../scripts/webhook-relay/server.mjs) + [Dockerfile](../scripts/webhook-relay/Dockerfile), built to `ghcr.io/arbory-digital-inc/aem-webhook-relay` by `.github/workflows/build-webhook-relay.yaml`) with:
+No custom Docker image, GHCR package visibility changes, or external hosting are required:
 
-- `WEBHOOK_SECRET`: random 32-byte hex secret (`openssl rand -hex 32`)
-- `GITHUB_DISPATCH_TOKEN`: fine-grained GitHub PAT with **`Contents: Read and write`** on `arbory-digital-inc/arbory-da` and `arbory-digital-inc/arbory-www` (required for `POST /repos/{owner}/{repo}/dispatches`; `Read-only` returns HTTP 403)
-- `ROUTE_MAP`: `'{"arbory-digital-inc/arbory-da":"arbory-digital-inc/arbory-da","arbory-digital-inc/arbory-www":"arbory-digital-inc/arbory-www"}'`
-
-**Hosting options:**
-- **StreamX custom service (preferred — pending StreamX platform confirmation on custom GHCR images, HTTP-only descriptors with no Pulsar channels, and outbound HTTPS egress):** run `ghcr.io/arbory-digital-inc/aem-webhook-relay` on port `8085`, mount `WEBHOOK_SECRET` + `GITHUB_DISPATCH_TOKEN` via `mesh/secrets/encrypted/aem-webhook-relay.properties`, and route `PathPrefix: /aem-webhook` in `networking.httpRoutes`.
-- **AEM Edge Functions (`arbory-edgefunctions`):** import `handleAemWebhook` into `src/index.js`, store secrets in `SecretStore`, and route `/aem-webhook` in `arbory-aemaacs/config/cdn.yaml`.
-- **Cloudflare Worker:** deploy `relay.mjs` directly (`export default { fetch }`).
+- **Image:** StreamX's own Docker Hub proxy image `registry.prod-ext.streamx.cloud/streamx-docker-hub-public-proxy/library/node:22-alpine`.
+- **Code mount:** [mesh/configs/aem-webhook-relay/relay.mjs](../mesh/configs/aem-webhook-relay/relay.mjs) and [server.mjs](../mesh/configs/aem-webhook-relay/server.mjs) mounted at `/app/` via `volumesFrom: configs:`.
+- **Bootstrap:** `NODE_OPTIONS="--import /app/server.mjs"` + `RELAY_AUTOSTART="1"` keeps stock `CMD ["node"]` alive serving port `8085` behind `PathPrefix: /aem-webhook` on `web-server-and-search-route`.
+- **Secrets:** Seal `WEBHOOK_SECRET` (32-char / 192-bit base64url so the combined `.properties` file stays under RSA-2048 OAEP's 190-byte limit) and `GITHUB_DISPATCH_TOKEN` (fine-grained PAT with `Contents: Read and write` on `arbory-da` and `arbory-www`) via StreamX Console → *Settings → Security → Encryption* into `mesh/secrets/encrypted/aem-webhook-relay.properties`, referenced by `environmentFrom.secrets`.
+- **Health check:** `GET https://so-arborydigital-arboryda-7cef6.eu-south-mil-edge.prod-ext.streamx.cloud/aem-webhook/health` → `200 {"status":"UP"}`.
 
 ### 3. Store the webhook secret & register the webhook on `arbory-da`
 
