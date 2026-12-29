@@ -87,3 +87,6 @@ jobs:
       # Against a fake edge and a fake clock: no network here.
       - name: The deploy-watch tool
         run: python3 scripts/search/test_watch_search.py
+
+      - name: The AEM webhook relay
+        run: node --test scripts/webhook-relay/test_*.mjs
