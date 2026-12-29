@@ -84,6 +84,14 @@ defined in [mesh/cloud-config.yaml](mesh/cloud-config.yaml)):
   (zero custom container images or registry permissions required). Credentials
   (`WEBHOOK_SECRET`, `GITHUB_DISPATCH_TOKEN`) are stored sealed to the project in
   `mesh/secrets/encrypted/aem-webhook-relay.properties`.
+  - *Console note:* Like `rest-ingestion`, `ingestion:` services appear on the
+    StreamX Console **Services** tab (pod status, metrics, structured JSON logs)
+    and **Gateways** tab (`/aem-webhook` route) — the **Mesh** diagram only draws
+    `sources`, `processing`, `edge`, and `channels`.
+  - *Webhook URL changes:* Adobe's webhook dispatcher takes ~5 minutes to pick
+    up a newly registered or changed `webhooks.json` URL; add the new webhook
+    before deleting the old one (AEM allows up to 2 webhooks per site) for a
+    zero-gap cutover.
 - **Reusable GitHub Actions:** Internalized `.github/actions/connector-github`
   and `.github/actions/verify-indexed` consumed by Arbory's publishing repos.
 
