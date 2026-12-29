@@ -2,6 +2,8 @@
 global:
   services:
     ingestion:
+      aem-webhook-relay:
+        replicas: 1
       rest-ingestion:
         replicas: 1
     processing:
