@@ -138,6 +138,14 @@ descriptors:
         volumes:
           - repository-volume:/usr/share/nginx/html
 
+  aem-webhook-relay:
+    type: edge
+    containers:
+      relay:
+        image: ghcr.io/arbory-digital-inc/arbory-streamx/aem-webhook-relay:latest
+        servicePorts:
+          - 8085:8085
+
 networking:
   httpRoutes:
     ingestion-route:
@@ -151,6 +159,13 @@ networking:
               port: 8080
     web-server-and-search-route:
       rules:
+        - matches:
+            - path:
+                type: PathPrefix
+                value: /aem-webhook
+          backendRefs:
+            - name: edge/aem-webhook-relay
+              port: 8085
         - matches:
             - path:
                 type: PathPrefix
@@ -303,3 +318,11 @@ edge:
         volumesFrom:
           configs:
             - nginx_conf/default.conf:/etc/nginx/conf.d/default.conf
+
+  aem-webhook-relay:
+    descriptor: aem-webhook-relay
+    containers:
+      relay:
+        environment:
+          PORT: "8085"
+          ROUTE_MAP: '{"arbory-digital-inc/arbory-da":"arbory-digital-inc/arbory-da","arbory-digital-inc/arbory-www":"arbory-digital-inc/arbory-www"}'
