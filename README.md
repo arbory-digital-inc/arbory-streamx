@@ -17,7 +17,8 @@ flowchart TB
 
   subgraph mesh["StreamX Mesh — so-arborydigital-arboryda-7cef6 (Milan: eu-south-mil)"]
     subgraph processing["Processing cluster (eu-south-mil-processing)"]
-      ingestion["rest-ingestion<br/>github source → inbox.pages"]
+      webhook["aem-webhook-relay (:8085)<br/>dedicated ingestion pod (node:22-alpine + ConfigMap)<br/>POST /aem-webhook"]
+      ingestion["rest-ingestion (:8080)<br/>github source → inbox.pages"]
       producer["indexable-resources-producer<br/>fetches page HTML & extracts facets/fields"]
       relay["indexable-resources-relay<br/>relay → outbox.indexable-resources"]
       sql["indexable-resources-sql-transformer<br/>SQLite state (latest-articles-rss)"]
@@ -26,10 +27,7 @@ flowchart TB
 
     subgraph edgecluster["Edge cluster (eu-south-mil-edge)"]
       search["opensearch-sink (:8082)<br/>OpenSearch 2.16.0<br/>arbory-pages · eds-pages · arbory-mlt · arbory-topics"]
-      subgraph websink["web-server-sink pod"]
-        web["webserver (:8084)<br/>nginx 1.26.0<br/>RSS & rendered web resources"]
-        webhook["aem-webhook-relay (:8085)<br/>stock node:22-alpine + ConfigMap<br/>POST /aem-webhook"]
-      end
+      web["web-server-sink (:8084)<br/>nginx 1.26.0<br/>RSS & rendered web resources"]
     end
   end
 
@@ -75,11 +73,11 @@ defined in [mesh/cloud-config.yaml](mesh/cloud-config.yaml)):
 - **Rendered web resources & RSS (`/` → `edge/web-server-sink:8084`):**
   `indexable-resources-sql-transformer` (`latest-articles-rss`) and
   `rendering-engine` transform indexed pages into static output served by nginx 1.26.0.
-- **In-mesh AEM Webhook relay (`/aem-webhook` → `edge/web-server-sink:8085`):**
-  A lightweight sidecar container inside `web-server-sink` (alongside `nginx`,
-  adding zero extra `serviceUnits` and avoiding a StreamX Console UI bug on
-  standalone channel-less edge descriptors) running StreamX's stock Docker Hub
-  proxy image (`library/node:22-alpine`) with
+- **In-mesh AEM Webhook relay (`/aem-webhook` → `ingestion/aem-webhook-relay:8085`):**
+  A dedicated `type: ingestion` pod on the **processing cluster**
+  (`eu-south-mil-processing`, completely decoupled from `rest-ingestion` and
+  from public-facing edge clusters) running StreamX's stock Docker Hub proxy
+  image (`library/node:22-alpine`) with
   [mesh/configs/aem-webhook-relay/relay.mjs](mesh/configs/aem-webhook-relay/relay.mjs)
   and [server.mjs](mesh/configs/aem-webhook-relay/server.mjs) mounted via
   `volumesFrom: configs:` and bootstrapped via `NODE_OPTIONS="--import /app/server.mjs"`
@@ -93,8 +91,8 @@ defined in [mesh/cloud-config.yaml](mesh/cloud-config.yaml)):
 
 | Cluster | Hostname | Routes |
 | --- | --- | --- |
-| Processing / Ingestion | `https://so-arborydigital-arboryda-7cef6.eu-south-mil-processing.prod-ext.streamx.cloud` | `/` → `ingestion/rest-ingestion:8080` (`/ingestion/v2/cloudevents`, `/q/health`) |
-| Edge / Delivery | `https://so-arborydigital-arboryda-7cef6.eu-south-mil-edge.prod-ext.streamx.cloud` | `/aem-webhook` → `edge/web-server-sink:8085`, `/search` → `edge/opensearch-sink:8082`, `/` → `edge/web-server-sink:8084` |
+| Processing / Ingestion | `https://so-arborydigital-arboryda-7cef6.eu-south-mil-processing.prod-ext.streamx.cloud` | `/aem-webhook` → `ingestion/aem-webhook-relay:8085`, `/` → `ingestion/rest-ingestion:8080` (`/ingestion/v2/cloudevents`, `/q/health`) |
+| Edge / Delivery | `https://so-arborydigital-arboryda-7cef6.eu-south-mil-edge.prod-ext.streamx.cloud` | `/search` → `edge/opensearch-sink:8082`, `/` → `edge/web-server-sink:8084` |
 
 ## How publish & unpublish events reach StreamX
 
@@ -103,7 +101,7 @@ defined in [mesh/cloud-config.yaml](mesh/cloud-config.yaml)):
      `da.live`, Sidekick v7.35+ (`api.aem.live`), or bulk publishing — is written
      to the AEM Admin API audit log.
    - At most once a minute, Adobe POSTs `{"org", "site", "nextToken"}` with
-     `Authorization: token <WEBHOOK_SECRET>` to `https://<edge>/aem-webhook`.
+     `Authorization: token <WEBHOOK_SECRET>` to `https://<processing>/aem-webhook`.
    - `aem-webhook-relay` validates the token in constant time, looks up
      `org/site` in its `ROUTE_MAP` allow-list, and dispatches
      `event_type: "aem-log-webhook"` to that site's GitHub repo. It returns

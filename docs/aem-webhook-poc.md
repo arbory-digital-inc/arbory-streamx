@@ -47,10 +47,10 @@ No custom Docker image, GHCR package visibility changes, or external hosting are
 
 - **Image:** StreamX's own Docker Hub proxy image `registry.prod-ext.streamx.cloud/streamx-docker-hub-public-proxy/library/node:22-alpine`.
 - **Code mount:** [mesh/configs/aem-webhook-relay/relay.mjs](../mesh/configs/aem-webhook-relay/relay.mjs) and [server.mjs](../mesh/configs/aem-webhook-relay/server.mjs) mounted at `/app/` via `volumesFrom: configs:`.
-- **Placement:** Runs as a sidecar container (`aem-webhook-relay`, port `8085`) inside `web-server-sink` alongside `nginx` — costs **0 extra `serviceUnits`** per edge cluster and keeps StreamX Console's `/mesh` diagram working cleanly (a standalone edge descriptor with no `incoming` Pulsar channel hits a Console `getContainerKey` UI bug).
-- **Bootstrap:** `NODE_OPTIONS="--import /app/server.mjs"` + `RELAY_AUTOSTART="1"` keeps stock `CMD ["node"]` alive serving port `8085` behind `PathPrefix: /aem-webhook` → `edge/web-server-sink:8085` on `web-server-and-search-route`.
+- **Placement:** Runs in its own dedicated `type: ingestion` pod (`ingestion.aem-webhook-relay`, port `8085`) on the **processing cluster** (`eu-south-mil-processing`) — keeping ingestion work off public-facing edge clusters, costing just `1` `serviceUnit` per replica on the single processing cluster (not multiplied across edges), and keeping StreamX Console's `/mesh` diagram working cleanly (`ingestion:` services do not hit the `edge:` `getContainerKey` UI bug).
+- **Bootstrap:** `NODE_OPTIONS="--import /app/server.mjs"` + `RELAY_AUTOSTART="1"` keeps stock `CMD ["node"]` alive serving port `8085` behind `PathPrefix: /aem-webhook` → `ingestion/aem-webhook-relay:8085` on `ingestion-route`.
 - **Secrets:** Seal `WEBHOOK_SECRET` (32-char / 192-bit base64url so the combined `.properties` file stays under RSA-2048 OAEP's 190-byte limit) and `GITHUB_DISPATCH_TOKEN` (fine-grained PAT with `Contents: Read and write` on `arbory-da` and `arbory-www`) via StreamX Console → *Settings → Security → Encryption* into `mesh/secrets/encrypted/aem-webhook-relay.properties`, referenced by `environmentFrom.secrets`.
-- **Health check:** `GET https://so-arborydigital-arboryda-7cef6.eu-south-mil-edge.prod-ext.streamx.cloud/aem-webhook/health` → `200 {"status":"UP"}`.
+- **Health check:** `GET https://so-arborydigital-arboryda-7cef6.eu-south-mil-processing.prod-ext.streamx.cloud/aem-webhook/health` → `200 {"status":"UP"}`.
 
 ### 3. Store the webhook secret & register the webhook on `arbory-da`
 
