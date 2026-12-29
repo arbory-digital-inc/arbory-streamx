@@ -142,10 +142,25 @@ descriptors:
         servicePorts:
           - 8085:8085
 
+  aem-webhook-ingestion:
+    type: ingestion
+    containers:
+      relay:
+        image: registry.prod-ext.streamx.cloud/streamx-docker-hub-public-proxy/library/node:22-alpine
+        servicePorts:
+          - "8085:8085"
+
 networking:
   httpRoutes:
     ingestion-route:
       rules:
+        - matches:
+            - path:
+                type: PathPrefix
+                value: /aem-webhook
+          backendRefs:
+            - name: ingestion/aem-webhook-relay
+              port: 8085
         - matches:
             - path:
                 type: PathPrefix
@@ -201,6 +216,23 @@ ingestion:
           # Ensures that generated tokens would work between cluster restarts
           STREAMX_SOURCES_GITHUB_ACCEPT_IAT_FROM: "1704067200"
           STREAMX_SOURCES_EDS_ACCEPT_IAT_FROM: "1704067200"
+
+  aem-webhook-relay:
+    descriptor: aem-webhook-ingestion
+    containers:
+      relay:
+        environment:
+          NODE_OPTIONS: "--import /app/server.mjs"
+          RELAY_AUTOSTART: "1"
+          PORT: "8085"
+          ROUTE_MAP: '{"arbory-digital-inc/arbory-da":"arbory-digital-inc/arbory-da","arbory-digital-inc/arbory-www":"arbory-digital-inc/arbory-www"}'
+        environmentFrom:
+          secrets:
+            - encrypted/aem-webhook-relay.properties
+        volumesFrom:
+          configs:
+            - aem-webhook-relay/relay.mjs:/app/relay.mjs
+            - aem-webhook-relay/server.mjs:/app/server.mjs
 
 processing:
   indexable-resources-relay:
