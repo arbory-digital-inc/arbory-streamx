@@ -29,8 +29,8 @@ describe('createRelayServer', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  it('answers /health and /q/health with 200 UP', async () => {
-    for (const path of ['/health', '/q/health']) {
+  it('answers /health, /q/health, and /aem-webhook/health with 200 UP', async () => {
+    for (const path of ['/health', '/q/health', '/aem-webhook/health']) {
       const res = await fetch(`${baseUrl}${path}`);
       assert.equal(res.status, 200);
       assert.deepEqual(await res.json(), { status: 'UP' });

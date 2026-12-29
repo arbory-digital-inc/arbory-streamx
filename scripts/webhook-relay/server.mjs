@@ -17,7 +17,7 @@ import { handleAemWebhook } from './relay.mjs';
 
 const MAX_BODY_BYTES = 64 * 1024;
 const WEBHOOK_PATHS = new Set(['/webhook', '/aem-webhook']);
-const HEALTH_PATHS = new Set(['/health', '/q/health']);
+const HEALTH_PATHS = new Set(['/health', '/q/health', '/aem-webhook/health']);
 
 function readBody(req, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolve, reject) => {
