@@ -142,7 +142,7 @@ descriptors:
     type: edge
     containers:
       relay:
-        image: ghcr.io/arbory-digital-inc/arbory-streamx/aem-webhook-relay:latest
+        image: registry.prod-ext.streamx.cloud/streamx-docker-hub-public-proxy/library/node:22-alpine
         servicePorts:
           - 8085:8085
 
@@ -324,5 +324,11 @@ edge:
     containers:
       relay:
         environment:
+          NODE_OPTIONS: "--import /app/server.mjs"
+          RELAY_AUTOSTART: "1"
           PORT: "8085"
           ROUTE_MAP: '{"arbory-digital-inc/arbory-da":"arbory-digital-inc/arbory-da","arbory-digital-inc/arbory-www":"arbory-digital-inc/arbory-www"}'
+        volumesFrom:
+          configs:
+            - aem-webhook-relay/relay.mjs:/app/relay.mjs
+            - aem-webhook-relay/server.mjs:/app/server.mjs

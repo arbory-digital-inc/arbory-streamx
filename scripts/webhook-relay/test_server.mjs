@@ -1,6 +1,6 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRelayServer } from './server.mjs';
+import { createRelayServer } from '../../mesh/configs/aem-webhook-relay/server.mjs';
 
 describe('createRelayServer', () => {
   let server;

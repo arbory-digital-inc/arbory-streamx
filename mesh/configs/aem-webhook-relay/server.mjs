@@ -103,7 +103,7 @@ export function createRelayServer(config) {
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.env.RELAY_AUTOSTART === '1' || import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT || 8085);
   const host = process.env.HOST || '0.0.0.0';
   const server = createRelayServer({

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleAemWebhook } from './relay.mjs';
+import { handleAemWebhook } from '../../mesh/configs/aem-webhook-relay/relay.mjs';
 
 const BASE_CONFIG = {
   webhookSecret: 'super-secret-value',
