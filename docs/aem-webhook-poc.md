@@ -43,13 +43,16 @@ Save the returned `value` (shown once) as repository secret `AEM_ADMIN_API_KEY` 
 
 ### 2. Deploy the webhook relay
 
-Deploy [scripts/webhook-relay/relay.mjs](../scripts/webhook-relay/relay.mjs) with:
+Deploy [scripts/webhook-relay/relay.mjs](../scripts/webhook-relay/relay.mjs) (or the containerized HTTP server [scripts/webhook-relay/server.mjs](../scripts/webhook-relay/server.mjs) + [Dockerfile](../scripts/webhook-relay/Dockerfile), built to `ghcr.io/arbory-digital-inc/aem-webhook-relay` by `.github/workflows/build-webhook-relay.yaml`) with:
 
 - `WEBHOOK_SECRET`: random 32-byte hex secret (`openssl rand -hex 32`)
-- `GITHUB_DISPATCH_TOKEN`: fine-grained GitHub PAT with `Contents: Read and write` on `arbory-digital-inc/arbory-da` (required for `repository_dispatch`)
-- `ROUTE_MAP`: `'{"arbory-digital-inc/arbory-da":"arbory-digital-inc/arbory-da"}'`
+- `GITHUB_DISPATCH_TOKEN`: fine-grained GitHub PAT with **`Contents: Read and write`** on `arbory-digital-inc/arbory-da` and `arbory-digital-inc/arbory-www` (required for `POST /repos/{owner}/{repo}/dispatches`; `Read-only` returns HTTP 403)
+- `ROUTE_MAP`: `'{"arbory-digital-inc/arbory-da":"arbory-digital-inc/arbory-da","arbory-digital-inc/arbory-www":"arbory-digital-inc/arbory-www"}'`
 
-*(For AEM Edge Functions in `arbory-edgefunctions`, import `handleAemWebhook` into `src/index.js`, add a `SecretStore` for `WEBHOOK_SECRET` and `GITHUB_DISPATCH_TOKEN`, and route `/aem-webhook` in `arbory-aemaacs/config/cdn.yaml`.)*
+**Hosting options:**
+- **StreamX custom service (preferred — pending StreamX platform confirmation on custom GHCR images, HTTP-only descriptors with no Pulsar channels, and outbound HTTPS egress):** run `ghcr.io/arbory-digital-inc/aem-webhook-relay` on port `8085`, mount `WEBHOOK_SECRET` + `GITHUB_DISPATCH_TOKEN` via `mesh/secrets/encrypted/aem-webhook-relay.properties`, and route `PathPrefix: /aem-webhook` in `networking.httpRoutes`.
+- **AEM Edge Functions (`arbory-edgefunctions`):** import `handleAemWebhook` into `src/index.js`, store secrets in `SecretStore`, and route `/aem-webhook` in `arbory-aemaacs/config/cdn.yaml`.
+- **Cloudflare Worker:** deploy `relay.mjs` directly (`export default { fetch }`).
 
 ### 3. Store the webhook secret & register the webhook on `arbory-da`
 
