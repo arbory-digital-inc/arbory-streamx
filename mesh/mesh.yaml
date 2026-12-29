@@ -328,6 +328,9 @@ edge:
           RELAY_AUTOSTART: "1"
           PORT: "8085"
           ROUTE_MAP: '{"arbory-digital-inc/arbory-da":"arbory-digital-inc/arbory-da","arbory-digital-inc/arbory-www":"arbory-digital-inc/arbory-www"}'
+        environmentFrom:
+          secrets:
+            - encrypted/aem-webhook-relay.properties
         volumesFrom:
           configs:
             - aem-webhook-relay/relay.mjs:/app/relay.mjs
