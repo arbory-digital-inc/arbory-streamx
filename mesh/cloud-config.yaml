@@ -10,8 +10,6 @@ global:
       indexable-resources-sql-transformer:
         stateful: true
     edge:
-      aem-webhook-relay:
-        replicas: 1
       opensearch-sink:
         replicas: 1
         stateful: true
