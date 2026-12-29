@@ -80,3 +80,33 @@ curl -X POST https://api.aem.live/arbory-digital-inc/sites/arbory-da/config/webh
 1. **Dry-run in GitHub Actions first:** Trigger `Sync StreamX from AEM Webhook (POC)` manually (`workflow_dispatch`) with `from: 2026-12-23T00:00:00Z` and `dry_run: true`, and inspect the summary table.
 2. **Live webhook test:** Publish one page via Sidekick (even with `"apiUpgrade": true` later) and watch for an `aem-log-webhook` dispatch run within 60 seconds.
 3. **Cutover:** Once proven across both `da.live` and Sidekick publishes (and unpublishes), remove `streamx-publish.yaml` and `streamx-unpublish.yaml` (and remove `"apiUpgrade": false` from Sidekick config).
+
+---
+
+## Measured Latency & Known Adobe Edge Cases
+
+### End-to-End Timing (Publication → Searchable)
+
+Measured on 2026-12-29 across 13 real single-page publishes on `arbory-da` and `arbory-www` (joining AEM `/log` `POST live` millisecond timestamps, GitHub Actions `streamx-webhook-sync.yaml` logs, and `payload.ingested`), plus two 1-second wall-clock `/search/eds-pages/` polling probes:
+
+| Stage | Min | Median | Average | Max | Dominant factor |
+| --- | ---: | ---: | ---: | ---: | --- |
+| AEM Publish → Adobe Webhook → StreamX Relay → GitHub Dispatch (`n=13`) | 18.6 s | 28.3 s | **32.2 s** | 64.9 s | Adobe's ≤1/min webhook batching window (~0–60 s); `aem-webhook-relay` adds ~0.2–0.4 s |
+| GitHub Actions `plan` job (`log-sync.py`, `n=13`) | 4.0 s | 5.0 s | **5.8 s** | 8.0 s | Runner start + sparse checkout + `/log` fetch |
+| GitHub Actions total to HTTP `202` (`plan` + `sync` runner + baseline + `connector-github`, `n=13`) | 38.8 s | 50.8 s | **53.1 s** | 73.3 s | Spawning second runner + baseline index scan + `connector-github` (`setup-java` + JBang) |
+| StreamX Mesh (`202` → OpenSearch `payload.ingested`, `n=11`) | 0.0 s | 0.1 s | **0.1 s** | 0.2 s | Sub-second Pulsar → producer → OpenSearch sink write |
+| OpenSearch refresh (`payload.ingested` → returned in live `/search`, `n=2`) | 1.7 s | — | **1.9 s** | 2.0 s | OpenSearch 1 s `refresh_interval` + query round-trip |
+| **Total: Publication → Indexed (`payload.ingested`, `n=13`)** | **65.3 s** | **83.1 s** | **88.4 s** | **118.9 s** | |
+| **Total: Publication → Appearing in search** | **~67 s** | **~85 s** | **~90 s** | **~121 s** | **~1.5 minutes average (~1–2 min typical)** |
+
+*(Note: Replacing `connector-github` JBang startup with a direct `curl` CloudEvent POST — like RSM's `.github/scripts/streamx-ingest.sh` — and/or running `plan` + `sync` in one runner would shave ~30–40 s off the GitHub Actions stage, bringing average total latency down to ~50–55 s.)*
+
+### Known Adobe Edge Cases Verified Live (2026-12-29)
+
+1. **`Bulk Preview → Bulk Live` webhook stranding (reproduced 3/3 times):**
+   - When `POST /{org}/sites/{site}/preview/` is followed 2–4 s later by `POST /{org}/sites/{site}/live/` (the standard `da.live/apps/bulk` workflow), the webhook tick ~15 s later carries only the preview cursor range, and **no follow-up webhook fires for the Bulk Live entries** for at least 180+ seconds until a later unrelated write nudges the site's webhook (at which point the stranded entries are delivered intact from the cursor).
+   - Standalone Bulk Live (no preceding Bulk Preview) and single-page Preview → Live (4–7 s apart) both delivered within 17–23 s.
+2. **Bulk job summary log entry (`job` field):**
+   - Bulk live jobs write a summary row (`route: "live"`, `method: "POST"`, `status: 200`, `path: "/"`, `job: "live-publish/job-..."`) alongside per-page entries; `log-sync.py` must skip any entry with a truthy `job` field so bulk jobs never falsely queue a publish of `/index`.
+3. **Webhook URL update propagation:**
+   - Changing or registering a URL in `webhooks.json` takes ~5 minutes to propagate in Adobe's dispatcher; add the new webhook before deleting the old one (`maxItems: 2`).
