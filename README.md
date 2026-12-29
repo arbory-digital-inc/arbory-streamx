@@ -134,6 +134,29 @@ defined in [mesh/cloud-config.yaml](mesh/cloud-config.yaml)):
    `opensearch-sink` (via `indexable-resources-relay`) and `web-server-sink`
    (via `indexable-resources-sql-transformer` and `rendering-engine`).
 
+## Measured end-to-end latency (Publication → Appearing in search)
+
+Measured across 13 real single-page `api.aem.live` / `admin.hlx.page` publishes
+on `arbory-da` and `arbory-www` (2026-12-29), plus two 1-second wall-clock
+search-visibility probes against `eu-south-mil-edge`:
+
+| Stage | Min | Median | Average | Max | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| **1. AEM publish → Webhook → StreamX relay → GitHub dispatch** (`n=13`) | 18.6 s | 28.3 s | **32.2 s** | 64.9 s | Dominated by Adobe's ≤1/min webhook window (~0–60 s); `aem-webhook-relay` itself takes ~0.2–0.4 s |
+| **2. GitHub Actions (`plan` + `sync` runner + baseline + `connector-github` → HTTP 202)** (`n=13`) | 38.8 s | 50.8 s | **53.1 s** | 73.3 s | `plan` (`log-sync.py`) averages **5.8 s**; remainder is spawning the `sync` runner, baseline read, and `connector-github` Java/JBang startup |
+| **3. StreamX mesh (`rest-ingestion` 202 → OpenSearch `payload.ingested`)** (`n=11`) | 0.0 s | 0.1 s | **0.1 s** | 0.2 s | Sub-second in-mesh processing (`inbox.pages` → `producer` → `relay` → `opensearch-sink`) |
+| **4. OpenSearch refresh (`payload.ingested` → returned in live `/search`)** (`n=2`) | 1.7 s | — | **1.9 s** | 2.0 s | OpenSearch default 1 s `refresh_interval` + query round-trip |
+| **Total: Publication → Indexed (`payload.ingested`)** (`n=13`) | 65.3 s | **83.1 s** | **88.4 s** | 118.9 s | |
+| **Total: Publication → Visible in search** | ~67 s | **~85 s** | **~90 s (~1.5 min)** | ~121 s | |
+
+> **Known Adobe webhook edge case (2026-12-29, reported to Adobe):** When a **Bulk
+> Preview** job (`POST /preview/`) is immediately followed by a **Bulk Live** job
+> (`POST /live/`, the standard `da.live/apps/bulk` workflow), the first webhook
+> tick (~15 s later) delivers only the preview entries and no follow-up tick
+> fires for the Bulk Live entries until another unrelated write nudges the site's
+> webhook. Standalone Bulk Live jobs and single-page Preview → Live sequences do
+> not exhibit this. See [docs/aem-webhook-poc.md](docs/aem-webhook-poc.md#measured-latency--known-adobe-edge-cases).
+
 ## What is in this repo
 
 | | |
