@@ -25,9 +25,11 @@ flowchart TB
     end
 
     subgraph edgecluster["Edge cluster (eu-south-mil-edge)"]
-      webhook["aem-webhook-relay (:8085)<br/>stock node:22-alpine + ConfigMap<br/>POST /aem-webhook"]
       search["opensearch-sink (:8082)<br/>OpenSearch 2.16.0<br/>arbory-pages · eds-pages · arbory-mlt · arbory-topics"]
-      web["web-server-sink (:8084)<br/>nginx 1.26.0<br/>RSS & rendered web resources"]
+      subgraph websink["web-server-sink pod"]
+        web["webserver (:8084)<br/>nginx 1.26.0<br/>RSS & rendered web resources"]
+        webhook["aem-webhook-relay (:8085)<br/>stock node:22-alpine + ConfigMap<br/>POST /aem-webhook"]
+      end
     end
   end
 
@@ -73,9 +75,12 @@ defined in [mesh/cloud-config.yaml](mesh/cloud-config.yaml)):
 - **Rendered web resources & RSS (`/` → `edge/web-server-sink:8084`):**
   `indexable-resources-sql-transformer` (`latest-articles-rss`) and
   `rendering-engine` transform indexed pages into static output served by nginx 1.26.0.
-- **In-mesh AEM Webhook relay (`/aem-webhook` → `edge/aem-webhook-relay:8085`):**
-  A stateless HTTP-only edge service running StreamX's stock Docker Hub proxy
-  image (`library/node:22-alpine`) with [mesh/configs/aem-webhook-relay/relay.mjs](mesh/configs/aem-webhook-relay/relay.mjs)
+- **In-mesh AEM Webhook relay (`/aem-webhook` → `edge/web-server-sink:8085`):**
+  A lightweight sidecar container inside `web-server-sink` (alongside `nginx`,
+  adding zero extra `serviceUnits` and avoiding a StreamX Console UI bug on
+  standalone channel-less edge descriptors) running StreamX's stock Docker Hub
+  proxy image (`library/node:22-alpine`) with
+  [mesh/configs/aem-webhook-relay/relay.mjs](mesh/configs/aem-webhook-relay/relay.mjs)
   and [server.mjs](mesh/configs/aem-webhook-relay/server.mjs) mounted via
   `volumesFrom: configs:` and bootstrapped via `NODE_OPTIONS="--import /app/server.mjs"`
   (zero custom container images or registry permissions required). Credentials
@@ -89,7 +94,7 @@ defined in [mesh/cloud-config.yaml](mesh/cloud-config.yaml)):
 | Cluster | Hostname | Routes |
 | --- | --- | --- |
 | Processing / Ingestion | `https://so-arborydigital-arboryda-7cef6.eu-south-mil-processing.prod-ext.streamx.cloud` | `/` → `ingestion/rest-ingestion:8080` (`/ingestion/v2/cloudevents`, `/q/health`) |
-| Edge / Delivery | `https://so-arborydigital-arboryda-7cef6.eu-south-mil-edge.prod-ext.streamx.cloud` | `/aem-webhook` → `edge/aem-webhook-relay:8085`, `/search` → `edge/opensearch-sink:8082`, `/` → `edge/web-server-sink:8084` |
+| Edge / Delivery | `https://so-arborydigital-arboryda-7cef6.eu-south-mil-edge.prod-ext.streamx.cloud` | `/aem-webhook` → `edge/web-server-sink:8085`, `/search` → `edge/opensearch-sink:8082`, `/` → `edge/web-server-sink:8084` |
 
 ## How publish & unpublish events reach StreamX
 

@@ -137,15 +137,8 @@ descriptors:
           - 8084:80
         volumes:
           - repository-volume:/usr/share/nginx/html
-
-  aem-webhook-relay:
-    type: edge
-    containers:
-      relay:
+      aem-webhook-relay:
         image: registry.prod-ext.streamx.cloud/streamx-docker-hub-public-proxy/library/node:22-alpine
-        # Workaround for StreamX Console UI bug (getContainerKey throws
-        # "No container in descriptor" when no container declares `incoming`).
-        incoming: {}
         servicePorts:
           - 8085:8085
 
@@ -167,7 +160,7 @@ networking:
                 type: PathPrefix
                 value: /aem-webhook
           backendRefs:
-            - name: edge/aem-webhook-relay
+            - name: edge/web-server-sink
               port: 8085
         - matches:
             - path:
@@ -322,10 +315,7 @@ edge:
           configs:
             - nginx_conf/default.conf:/etc/nginx/conf.d/default.conf
 
-  aem-webhook-relay:
-    descriptor: aem-webhook-relay
-    containers:
-      relay:
+      aem-webhook-relay:
         environment:
           NODE_OPTIONS: "--import /app/server.mjs"
           RELAY_AUTOSTART: "1"
